@@ -1,7 +1,7 @@
-<p align="center"><img src="https://dashynms.pckp.net/assets/img/favicon.svg" alt="" width="96" height="96"></p>
+<p align="center"><img src="https://dashynms.net/assets/img/favicon.svg" alt="" width="96" height="96"></p>
 <h1 align="center">DashyNMS sensor definitions</h1>
 <p align="center"><strong>Names and status colours for numeric sensor states.</strong><br>A shared catalogue that updates independently of the apps.</p>
-<p align="center"><a href="https://dashynms.pckp.net/">Website</a> · <a href="https://github.com/DashyNMS/sensor-definitions/releases">Releases</a> · <a href="https://github.com/DashyNMS/sensor-definitions/issues">Issues</a></p>
+<p align="center"><a href="https://dashynms.net/">Website</a> · <a href="https://github.com/DashyNMS/sensor-definitions/releases">Releases</a> · <a href="https://github.com/DashyNMS/sensor-definitions/issues">Issues</a></p>
 
 ---
 
