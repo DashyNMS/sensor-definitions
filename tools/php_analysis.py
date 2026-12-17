@@ -5,6 +5,10 @@ import re
 from tree_sitter import Language, Parser
 import tree_sitter_php
 
+# Any of these means a PHP source can declare state sensors. The compiler and the
+# input inventory share it, so a source cannot be skipped without being reported.
+STATE_MARKER = re.compile(r"create_state_index\s*\(|discover_state\s*\(|SensorType::State|SensorState::|StateTranslation::"
+                          r"|withStateTranslations|withStates\s*\(|['\"]sensor_class['\"]\s*=>\s*['\"]state['\"]")
 NUMERIC = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
 
@@ -62,13 +66,13 @@ class LimitExceeded(ValueError):
 
 
 def source_structure(source):
-    """Resolve an OS class's declared parent using namespace/import syntax."""
+    """Resolve an OS class's declared parents and traits using namespace/import syntax."""
     if len(source) > 2 * 1024 * 1024:
         raise LimitExceeded("PHP source size limit")
     tree = Parser(Language(tree_sitter_php.language_php())).parse(source)
     if tree.root_node.has_error or tree.root_node.descendant_count > 200000:
         raise ValueError("Unsupported PHP class routing syntax")
-    namespace, aliases, parents, namespaces = "", {}, [], 0
+    namespace, aliases, parents, traits, namespaces = "", {}, [], [], 0
     pending = list(tree.root_node.named_children)
     for node in pending:
         if node.type == "namespace_definition":
@@ -87,24 +91,27 @@ def source_structure(source):
                     match = re.fullmatch(r"([A-Za-z_\\][A-Za-z0-9_\\]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?", clause.text.decode())
                     if match:
                         aliases[match[2] or match[1].split("\\")[-1]] = match[1].lstrip("\\")
-        elif node.type == "class_declaration":
-            base = next((child for child in node.named_children if child.type == "base_clause"), None)
-            if base and base.named_children:
-                name = base.named_children[0].text.decode()
+        elif node.type in ("class_declaration", "trait_declaration"):
+            def qualified(name):
                 parts = name.lstrip("\\").split("\\")
                 if name.startswith("\\"):
-                    parents.append(name[1:])
-                elif parts[0] in aliases:
-                    parents.append("\\".join([aliases[parts[0]], *parts[1:]]))
-                else:
-                    parents.append("\\".join([namespace, name]).lstrip("\\"))
+                    return name[1:]
+                if parts[0] in aliases:
+                    return "\\".join([aliases[parts[0]], *parts[1:]])
+                return "\\".join([namespace, name]).lstrip("\\")
+            base = next((child for child in node.named_children if child.type == "base_clause"), None)
+            if base and base.named_children:
+                parents.append(qualified(base.named_children[0].text.decode()))
+            for member in node.child_by_field_name("body").named_children:
+                if member.type == "use_declaration":
+                    traits.extend(qualified(child.text.decode()) for child in member.named_children if child.type in ("name", "qualified_name"))
     pending = [tree.root_node]
     while pending:
         node = pending.pop()
         if node.type in ("include_expression", "require_expression", "include_once_expression", "require_once_expression"):
-            return parents, True
+            return parents, traits, True
         pending.extend(node.named_children)
-    return parents, False
+    return parents, traits, False
 
 
 def parent_class(source):
@@ -183,6 +190,130 @@ class Analyser:
         self.steps = 0
         self.routing = routing
         self.includes = []
+        self.methods = {}
+        self.constants = {}
+        self.calls = []
+        self.returns = []
+        self.sensors = {}
+        self.translated = set()
+
+    def problem(self, node, reason):
+        self.problems.append({"path": self.path, "line": node.start_point.row + 1, "reason": reason})
+
+    def members(self, root):
+        """Index the methods and constants that self:: can only mean in this file."""
+        pending, classes = [root], []
+        while pending:
+            node = pending.pop()
+            if node.type in ("class_declaration", "trait_declaration"):
+                classes.append(node)
+            elif node.type in ("program", "namespace_definition", "compound_statement"):
+                pending.extend(node.named_children)
+        if len(classes) != 1:
+            return
+        for member in classes[0].child_by_field_name("body").named_children:
+            if member.type == "method_declaration":
+                self.methods[self.text(member.child_by_field_name("name")).lower()] = member
+            elif member.type == "const_declaration":
+                for element in member.named_children:
+                    if element.type == "const_element":
+                        self.constants[self.text(element.named_children[0])] = element.named_children[-1]
+
+    def resolve(self, key, evaluate):
+        """Evaluate a same-class member, keeping nothing unless it is free of effects and problems."""
+        if key in self.calls or len(self.calls) >= 8:
+            return None
+        before = len(self.facts), len(self.problems), len(self.includes)
+        sensors, translated = dict(self.sensors), set(self.translated)
+        self.calls.append(key)
+        try:
+            value = evaluate()
+        finally:
+            self.calls.pop()
+        if before == (len(self.facts), len(self.problems), len(self.includes)) and sensors == self.sensors:
+            return value
+        del self.facts[before[0]:], self.problems[before[1]:], self.includes[before[2]:]
+        self.sensors, self.translated = sensors, translated
+        return None
+
+    def call(self, node, args, env):
+        """Inline a same-class static method when every reachable return gives one value."""
+        text = self.text(node)
+        method = self.methods.get(self.text(node.child_by_field_name("name")).lower())
+        modifiers = {child.type: self.text(child).lower() for child in method.named_children} if method else {}
+        scope = self.text(node.child_by_field_name("scope")).lower()
+        # A subclass can replace what static:: means, unless the method is private.
+        if "static_modifier" not in modifiers or scope != "self" and modifiers.get("visibility_modifier") != "private":
+            return Unknown(text)
+        supplied = node.child_by_field_name("arguments").named_children
+        if any(item.type != "argument" or item.child_by_field_name("name") or item.named_children[-1].type == "variadic_unpacking" for item in supplied):
+            return Unknown(text)
+        local = {"$device": env.get("$device"), "@states": {}, "@conditions": []}
+        for index, parameter in enumerate(method.child_by_field_name("parameters").named_children):
+            default = parameter.child_by_field_name("default_value")
+            if parameter.type != "simple_parameter" or parameter.child_by_field_name("reference_modifier") or index >= len(args) and default is None:
+                return Unknown(text)
+            local[self.text(parameter.child_by_field_name("name"))] = deepcopy(args[index]) if index < len(args) else self.expr(default, {})
+
+        def evaluate():
+            self.returns.append([])
+            try:
+                remaining = self.block(method.child_by_field_name("body"), [local])
+            finally:
+                results = self.returns.pop()
+            if remaining or not results or any(repr(value) != repr(results[0]) for value in results):
+                return None
+            return results[0]
+        value = self.resolve(("method", self.text(method.child_by_field_name("name")).lower()), evaluate)
+        return value if value is not None else Unknown(text)
+
+    def constant(self, name, text):
+        element = self.constants.get(name)
+        value = self.resolve(("constant", name), lambda: self.expr(element, {})) if element else None
+        return deepcopy(value) if value is not None else Unknown(text)
+
+    def has_translations(self, node):
+        pending = [node]
+        while pending:
+            child = pending.pop()
+            self.step()
+            if child.type in ("member_call_expression", "nullsafe_member_call_expression") and self.text(child.child_by_field_name("name")) in ("withStates", "withStateTranslations"):
+                return True
+            pending.extend(child.named_children)
+        return False
+
+    def reassigned(self, node):
+        """Variables a loop body can change, whose earlier value is stale once it repeats."""
+        names, pending = set(), [node]
+        while pending:
+            child = pending.pop()
+            self.step()
+            pending.extend(child.named_children)
+            if child.type in ("assignment_expression", "augmented_assignment_expression", "reference_assignment_expression"):
+                targets = [child.child_by_field_name("left")]
+            elif child.type in ("update_expression", "unset_statement", "by_ref"):
+                targets = child.named_children
+            elif child.type == "foreach_statement":
+                targets = child.named_children[1:2]
+            else:
+                continue
+            while targets:
+                target = targets.pop()
+                if target.type == "variable_name":
+                    names.add(self.text(target))
+                elif target.type in ("subscript_expression", "member_access_expression"):
+                    targets.extend(target.named_children[:1])
+                elif target.type in ("list_literal", "pair", "by_ref"):
+                    targets.extend(target.named_children)
+        return names
+
+    def guarded(self, node, condition, env, negate=False):
+        """Copy an environment for one branch, recording a guard that depends on the device."""
+        branch = deepcopy(env)
+        if not known(condition) and (self.routing or device_dependent(condition) or "$this" in self.text(node) or "$device" in self.text(node)):
+            guard = self.condition(node, env)
+            branch.setdefault("@conditions", []).append({"not": guard} if negate else guard)
+        return branch
 
     def condition(self, node, env):
         if node.type == "parenthesized_expression":
@@ -273,7 +404,18 @@ class Analyser:
                 if item.type != "array_element_initializer":
                     continue
                 values = item.named_children
-                if len(values) == 1:
+                if values and values[0].type == "variadic_unpacking":
+                    # Unpacking can replace any earlier key, including an identity.
+                    spread = self.expr(values[0].named_children[0], env)
+                    if not isinstance(spread, dict):
+                        return Unknown(text)
+                    for key, value in spread.items():
+                        if type(key) is int:
+                            result[position] = value
+                            position += 1
+                        else:
+                            result[key] = value
+                elif len(values) == 1:
                     result[position] = self.expr(values[0], env)
                     position += 1
                 elif len(values) == 2:
@@ -293,6 +435,8 @@ class Analyser:
             return source.get(key, None) if isinstance(source, dict) and isinstance(key, (str, int)) else Unknown(text)
         if kind == "class_constant_access_expression":
             enum, member = self.text(children[0]).split("\\")[-1], self.text(children[-1])
+            if enum.lower() == "self":
+                return self.constant(member, text)
             if enum == "SensorType" and member == "State":
                 return "state"
             if enum in ("Severity", "SensorState"):
@@ -369,8 +513,12 @@ class Analyser:
             default = None
             alternatives = []
             for arm in node.child_by_field_name("body").named_children:
+                if arm.type == "comment":
+                    continue
                 if not known(value):
                     expression = arm.child_by_field_name("return_expression")
+                    if self.has_translations(expression):
+                        self.problem(node, "Runtime match selects state translations")
                     alternatives.append(self.expr(expression, env) if expression.type in ("string", "null", "variable_name") else Unknown("Non-literal OID alternative"))
                 if arm.type == "match_default_expression":
                     default = arm.child_by_field_name("return_expression")
@@ -428,12 +576,18 @@ class Analyser:
             scope, name, args = self.text(node.child_by_field_name("scope")).split("\\")[-1], self.text(node.child_by_field_name("name")), self.args(node, env)
             if scope == "StateTranslation" and name == "define" and len(args) >= 3:
                 return {"descr": args[0], "value": args[1], "generic": args[2]}
+            if scope.lower() in ("self", "static"):
+                return self.call(node, args, env)
             if scope == "SnmpQuery":
                 return Unknown(text, "snmp-table" if name in ("walk", "multiwalk") else "snmp-query")
             return Unknown(text)
         if kind == "object_creation_expression" and children and self.text(children[0]).split("\\")[-1] == "Sensor":
             args = self.args(node, env)
-            return {"@sensor": args[0]} if args and isinstance(args[0], dict) else Unknown(text)
+            if not args or not isinstance(args[0], dict):
+                return Unknown(text)
+            if args[0].get("sensor_class") == "state":
+                self.sensors[node.start_byte] = node
+            return {"@sensor": args[0], "@node": node.start_byte}
         if kind == "member_call_expression":
             target = self.expr(node.child_by_field_name("object"), env)
             name, args = self.text(node.child_by_field_name("name")), self.args(node, env)
@@ -446,20 +600,43 @@ class Analyser:
                 if isinstance(sensor, dict) and sensor.get("sensor_class") == "state":
                     states = env.get("@states", {}).get(identity(sensor.get("sensor_type")))
                     if states is not None:
+                        self.translated.add(args[0]["@node"])
                         self.emit(sensor.get("sensor_type"), sensor.get("sensor_oid"), states, node, env)
                 return args[0]
             if name == "withStateTranslations" and len(args) >= 2 and isinstance(target, dict) and "@sensor" in target:
                 sensor = target["@sensor"]
                 if sensor.get("sensor_class") == "state":
+                    self.translated.add(target["@node"])
                     self.emit(sensor.get("sensor_type"), sensor.get("sensor_oid"), args[1], node, env)
+            if name == "withStates":
+                sensor = target.get("@sensor") if isinstance(target, dict) else None
+                if not isinstance(sensor, dict):
+                    self.problem(node, "State translations on a runtime sensor")
+                elif isinstance(sensor.get("sensor_class"), Unknown):
+                    self.problem(node, "Runtime sensor class")
+                elif sensor.get("sensor_class") == "state":
+                    self.translated.add(target["@node"])
+                    self.emit(sensor.get("sensor_type"), sensor.get("sensor_oid"), args[0] if len(args) == 1 else None, node, env)
+                # Eloquent's fluent setter returns the sensor itself.
+                return target
             return Unknown(text)
         if kind == "member_access_expression":
             target = self.expr(node.child_by_field_name("object"), env)
+            if target == "state" and self.text(node.child_by_field_name("name")) == "value":
+                return target  # SensorType::State->value, also through a variable
             return target.get(self.text(node.child_by_field_name("name"))) if isinstance(target, DeviceValues) else Unknown(text)
         if kind == "conditional_expression":
             condition = self.expr(node.child_by_field_name("condition"), env)
             if known(condition):
-                return self.expr(node.child_by_field_name("body" if php_truth(condition) else "alternative"), env)
+                selected = node.child_by_field_name("body" if php_truth(condition) else "alternative")
+                return self.expr(selected, env) if selected else condition
+            for field in ("body", "alternative"):
+                # The value is unknown either way, but a sensor built here is not.
+                branch = node.child_by_field_name(field)
+                if branch and self.has_translations(branch):
+                    self.expr(branch, self.guarded(node.child_by_field_name("condition"), condition, env, field == "alternative"))
+        if kind in ("anonymous_function", "arrow_function") and self.has_translations(node):
+            self.problem(node, "State translations inside a closure")
         return Unknown(text)
 
     def assign(self, node, value, env):
@@ -467,8 +644,17 @@ class Analyser:
             # PHP arrays have value semantics (copy on write), unlike Python dicts.
             env[self.text(node)] = deepcopy(value)
         elif node.type == "list_literal":
-            for index, child in enumerate(node.named_children):
-                self.assign(child, value.get(index, Unknown(self.text(child))) if isinstance(value, dict) else Unknown(self.text(child)), env)
+            # Slots can be skipped ([, $b]) or keyed (['name' => $b]).
+            slots = [[]]
+            for child in node.children:
+                if child.type == ",":
+                    slots.append([])
+                elif child.is_named:
+                    slots[-1].append(child)
+            for index, slot in enumerate(slots):
+                if slot:
+                    key, child = self.expr(slot[0], env) if len(slot) == 2 else index, slot[-1]
+                    self.assign(child, value.get(key, Unknown(self.text(child))) if isinstance(value, dict) and isinstance(key, (str, int)) else Unknown(self.text(child)), env)
         elif node.type == "subscript_expression":
             children = node.named_children
             target = self.expr(children[0], env)
@@ -514,16 +700,12 @@ class Analyser:
                 for env in remaining:
                     condition = self.expr(clause.child_by_field_name("condition"), env) if clause.type != "else_clause" else True
                     if not known(condition) or php_truth(condition):
-                        branch = deepcopy(env)
-                        if not known(condition) and (self.routing or device_dependent(condition) or "$this" in self.text(clause.child_by_field_name("condition")) or "$device" in self.text(clause.child_by_field_name("condition"))):
-                            branch.setdefault("@conditions", []).append(self.condition(clause.child_by_field_name("condition"), env))
+                        branch = self.guarded(clause.child_by_field_name("condition"), condition, env)
                         branch_results = self.block(clause.child_by_field_name("body"), [branch], depth + 1)
                         dropped = dropped or not branch_results or any(item.get("@partialFlow") is True for item in branch_results)
                         results.extend(branch_results)
                     if not known(condition) or not php_truth(condition):
-                        branch = deepcopy(env)
-                        if not known(condition) and (self.routing or device_dependent(condition) or "$this" in self.text(clause.child_by_field_name("condition")) or "$device" in self.text(clause.child_by_field_name("condition"))):
-                            branch.setdefault("@conditions", []).append({"not": self.condition(clause.child_by_field_name("condition"), env)})
+                        branch = self.guarded(clause.child_by_field_name("condition"), condition, env, negate=True)
                         following.append(branch)
                 remaining = following
             results.extend(remaining)
@@ -635,8 +817,13 @@ class Analyser:
                 entries = list(collection.items()) if isinstance(collection, dict) else [(Unknown("index", "snmp-index" if snmp else None), Unknown("row", "snmp-row" if snmp else None))]
                 if len(entries) > 1024:
                     raise LimitExceeded("PHP static loop size limit")
-                for key, value in entries:
+                stale = {name: Unknown("Loop-carried value " + name) for name in self.reassigned(node.child_by_field_name("body")) if name in original}
+                if values[1].type == "by_ref" or values[1].type == "pair" and values[1].named_children[-1].type == "by_ref":
+                    stale[self.text(values[0])] = Unknown("Array changed by reference")
+                for position, (key, value) in enumerate(entries):
                     env = deepcopy(original)
+                    if position or not isinstance(collection, dict):
+                        env.update(stale)
                     binding = values[1]
                     if binding.type == "pair":
                         self.assign(binding.named_children[0], key, env)
@@ -648,17 +835,23 @@ class Analyser:
                         self.problems.append({"path": self.path, "line": node.start_point.row + 1, "reason": "Loop control flow requires scope analysis"})
                         break
                 else:
-                    output.append(original)
+                    output.append({**original, **stale} if entries else original)
             return output
-        if kind in ("class_declaration", "method_declaration", "function_definition", "namespace_definition"):
+        if kind in ("class_declaration", "trait_declaration", "method_declaration", "function_definition", "namespace_definition"):
+            # An OS class mostly discovers other things. Constructs in those methods
+            # must not count as sensor omissions and hold up a release.
+            if kind == "method_declaration" and not self.routing and not STATE_MARKER.search(self.text(node)):
+                return contexts
             body = node.child_by_field_name("body")
             if body:
                 self.block(body, [deepcopy(env) for env in contexts], depth + 1)
             return contexts
         if kind in ("break_statement", "continue_statement", "return_statement"):
-            if kind == "return_statement" and node.named_children:
+            if kind == "return_statement":
                 for env in contexts:
-                    self.expr(node.named_children[0], env)
+                    value = self.expr(node.named_children[0], env) if node.named_children else None
+                    if self.returns:
+                        self.returns[-1].append(value)
             return []
         if kind == "unset_statement":
             for env in contexts:
@@ -666,7 +859,8 @@ class Analyser:
                     if child.type == "variable_name":
                         env.pop(self.text(child), None)
             return contexts
-        if kind in ("php_tag", "comment", "namespace_use_declaration", "echo_statement", "property_declaration"):
+        if kind in ("php_tag", "comment", "namespace_use_declaration", "echo_statement", "property_declaration",
+                    "use_declaration", "const_declaration"):
             return contexts
         self.problems.append({"path": self.path, "line": node.start_point.row + 1, "reason": "Unsupported PHP statement: " + kind})
         # An unsupported statement may change any local/table. Preserve device
@@ -683,5 +877,9 @@ class Analyser:
             raise ValueError("Unsupported PHP syntax or syntax-tree size")
         device = DeviceValues({name: Unknown("$device[" + name + "]", "device:" + name) for name in ("os", "os_group", "hardware", "version", "sysObjectID")})
         device.update(self.context)
+        self.members(root)
         self.block(root, [{"$device": device, "@states": {}, "@conditions": []}])
+        for key, node in sorted(self.sensors.items()):
+            if key not in self.translated:
+                self.problem(node, "State sensor without static translations")
         return self.facts, self.problems

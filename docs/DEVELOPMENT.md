@@ -27,7 +27,11 @@ The structured PHP compiler uses pinned Tree-sitter bindings and never runs PHP 
 python tools/php_compiler.py --upstream .upstream --output artifacts/php-analysis.json
 ```
 
-This is an intermediate analysis report, not a publishable catalogue. It records candidate exact mappings, symbolic parameterised/conditional rules and omissions. Production builds use the same compiler, preserving supported rules in schema 2. Routes come from OS/group/RFC1628 metadata, shared includes and declared OS class inheritance, with no vendor filename registration. The legacy state directory is also analysed for unrouted files. Literal arrays, aliases, static loops, match defaults, switch cases and fluent Sensor/StateTranslation calls are supported within explicit syntax, step, nesting and value-size limits. Unknown calls remain symbolic; runtime labels and ambiguous tables are rejected.
+This is an intermediate analysis report, not a publishable catalogue. It records candidate exact mappings, symbolic parameterised/conditional rules and omissions. Production builds use the same compiler, preserving supported rules in schema 2. Routes come from OS/group/RFC1628 metadata, shared includes, declared OS class inheritance and `LibreNMS\OS` traits, with no vendor filename registration. The legacy state directory is also analysed for unrouted files. Literal arrays, aliases, static loops, match defaults, switch cases and fluent Sensor/StateTranslation calls are supported within explicit syntax, step, nesting and value-size limits. Unknown calls remain symbolic; runtime labels and ambiguous tables are rejected.
+
+LibreNMS is moving its state includes into OS classes, which declare states with `new Sensor([...])->withStates([...])`. The compiler reads the states from a literal, a `self::` constant or a same-class static method whose reachable returns all give one value. `static::` resolves only private methods, because a subclass can replace the others. Variables that a loop changes are unknown on later iterations and after it.
+
+A state sensor that can't be imported is always reported: one with no translations, with a runtime class or states, or built inside a closure. Only methods matching `STATE_MARKER` in `tools/php_analysis.py` are analysed, so unrelated changes to an OS class don't need review. The source inventory uses the same marker. If LibreNMS adds another way to declare states, extend the marker and the analyser together.
 
 Do not flatten conditional rules into unconditional v1 mappings. Production output contains compatible v1 files and contextual files under `v2/`. Missing official definitions remain unresolved; the compiler does not invent meanings from device names or numeric values.
 
@@ -36,6 +40,14 @@ Do not flatten conditional rules into unconditional v1 mappings. Production outp
 `sources/coverage-baseline.json` fingerprints the active catalogue's selectors, labels and severity and records reviewed source omission reasons. Normal builds reject lost/changed mappings and newly unsupported source patterns. A supported new module can therefore publish automatically; a new language/runtime dependency needs a reusable importer extension or an explicit reviewed baseline change.
 
 For investigation, add `--review-coverage` to a build. This writes diagnostics even when the gate needs review. Its output is marked `review-required` and the publisher refuses it. Inspect each source reason and semantic difference before editing the baseline; never update it blindly just to make CI pass. Preserve the prior active catalogue's fingerprints until a deliberate label/severity change is reviewed. The baseline contains public data fingerprints only, not customer readings.
+
+### When a LibreNMS release fails the gate
+
+1. Check out the release's commit into a separate directory, and set its revision and release in a temporary copy of `sources/librenms.json` alongside `tools/` and `schemas/`. Build there with `--review-coverage`.
+2. For each lost definition, find where upstream now declares it. A deleted include has usually moved to `LibreNMS/OS/<OS>.php`, `LibreNMS/OS/Shared/`, `LibreNMS/OS/Traits/` or the OS's YAML.
+3. If the mapping still exists, extend the importer for the construct, never for the vendor. Add the unmodified upstream source as a fixture and check the old fingerprints come back unchanged.
+4. If it's gone, or its identity needs runtime data, it's a reviewed baseline change in its own pull request. Check that the OS still inherits the class: sharing an OS group isn't enough.
+5. Build the currently pinned release too. Its baseline must pass unedited.
 
 ## Security checks
 

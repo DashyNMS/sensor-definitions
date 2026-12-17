@@ -1,7 +1,8 @@
 """Account for every pinned discovery input, including unsupported sources."""
 from collections import Counter, defaultdict
 import hashlib
-import re
+
+from php_analysis import STATE_MARKER
 
 
 def collect(upstream, definitions, unsupported, load_yaml):
@@ -26,7 +27,6 @@ def collect(upstream, definitions, unsupported, load_yaml):
                         "mappings": mappings[path], "reasons": sorted(set(problems[path] or ([error] if error else ["No supported state mapping"] if relevant and not mappings[path] else [])))})
     state_files = set((upstream / "includes/discovery/sensors/state").glob("*.php"))
     candidates = set(state_files)
-    marker = re.compile(r"create_state_index\s*\(|discover_state\s*\(|SensorType::State|SensorState::|StateTranslation::")
     for directory in (upstream / "includes/discovery", upstream / "LibreNMS/OS"):
         for file in directory.rglob("*.php"):
             candidates.add(file)
@@ -36,7 +36,7 @@ def collect(upstream, definitions, unsupported, load_yaml):
         path = file.relative_to(upstream).as_posix()
         reasons = sorted(set(problems[path]))
         status = "partial" if mappings[path] and reasons else "imported" if mappings[path] else "unsupported"
-        relevant = file in state_files or bool(reasons) or bool(marker.search(file.read_text(encoding="utf-8")))
+        relevant = file in state_files or bool(reasons) or bool(STATE_MARKER.search(file.read_text(encoding="utf-8")))
         if not relevant and not mappings[path]:
             status = "no-static-state-marker"
         if not mappings[path] and not reasons:

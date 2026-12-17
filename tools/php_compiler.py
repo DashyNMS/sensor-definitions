@@ -7,7 +7,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".deps"))
 
-from php_analysis import Analyser, LimitExceeded, OidChoices, Template, Unknown, describe, source_structure
+from php_analysis import STATE_MARKER, Analyser, LimitExceeded, OidChoices, Template, Unknown, describe, source_structure
 
 
 def safe_source(upstream, path):
@@ -75,20 +75,23 @@ def routes(upstream, load_yaml, report=None):
             except ValueError as error:
                 report.append({"path": path, "reason": str(error)})
                 return
-        source, (parents, has_includes) = metadata[path]
+        source, (parents, traits, has_includes) = metadata[path]
         inherited_sources = []
         if path.startswith("LibreNMS/OS"):
-            for parent in parents:
+            for parent, kind in [(name, "parent") for name in parents] + [(name, "trait") for name in traits]:
                 if parent == "LibreNMS\\OS" or parent.startswith("LibreNMS\\OS\\"):
                     inherited = parent.replace("\\", "/") + ".php"
                     if safe_source(upstream, inherited).is_file():
                         inherited_sources.append(inherited)
                     else:
-                        report.append({"path": path, "reason": "OS parent source is unavailable"})
-                        return
-                else:
+                        report.append({"path": path, "reason": "OS " + kind + " source is unavailable"})
+                        if kind == "parent":
+                            return
+                elif kind == "parent":
                     report.append({"path": path, "reason": "OS parent lies outside the supported source namespace"})
                     return
+                # Traits from elsewhere are not discovery inputs. If a mapping ever
+                # moves into one, the coverage gate reports it as lost.
         expanded.append(route)
         for inherited in inherited_sources:
             follow({"path": inherited, "context": route["context"], "conditions": route["conditions"]}, trail + (path,))
@@ -174,7 +177,7 @@ def compile_sources(upstream, report, definition, load_yaml):
         path = route["path"]
         source = (upstream / path).read_bytes()
         analysed.add(path)
-        if not re.search(rb"create_state_index\s*\(|SensorType::State|withStateTranslations", source):
+        if not STATE_MARKER.search(source.decode("utf-8", "replace")):
             continue
         try:
             facts, problems = Analyser(path, route["context"]).analyse(source)
