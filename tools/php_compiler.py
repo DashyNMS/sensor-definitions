@@ -75,14 +75,20 @@ def routes(upstream, load_yaml, report=None):
             except ValueError as error:
                 report.append({"path": path, "reason": str(error)})
                 return
-        source, (parents, traits, has_includes) = metadata[path]
+        source, (parents, traits, methods, has_includes) = metadata[path]
         inherited_sources = []
         if path.startswith("LibreNMS/OS"):
-            for parent, kind in [(name, "parent") for name in parents] + [(name, "trait") for name in traits]:
+            for parent, kind in [((name, False), "parent") for name in parents] + [(name, "trait") for name in traits]:
+                parent, adapted = parent
                 if parent == "LibreNMS\\OS" or parent.startswith("LibreNMS\\OS\\"):
                     inherited = parent.replace("\\", "/") + ".php"
                     if safe_source(upstream, inherited).is_file():
-                        inherited_sources.append(inherited)
+                        if adapted and STATE_MARKER.search(safe_source(upstream, inherited).read_text(encoding="utf-8", errors="replace")):
+                            report.append({"path": path, "reason": "Trait adaptations require scope analysis"})
+                            continue
+                        # PHP prefers the class's own method to a trait's. A parent's
+                        # can still be reached through parent::, so it is kept.
+                        inherited_sources.append((inherited, route.get("overridden", frozenset()) | methods.keys() if kind == "trait" else frozenset()))
                     else:
                         report.append({"path": path, "reason": "OS " + kind + " source is unavailable"})
                         if kind == "parent":
@@ -93,8 +99,8 @@ def routes(upstream, load_yaml, report=None):
                 # Traits from elsewhere are not discovery inputs. If a mapping ever
                 # moves into one, the coverage gate reports it as lost.
         expanded.append(route)
-        for inherited in inherited_sources:
-            follow({"path": inherited, "context": route["context"], "conditions": route["conditions"]}, trail + (path,))
+        for inherited, overridden in inherited_sources:
+            follow({"path": inherited, "context": route["context"], "conditions": route["conditions"], "overridden": overridden}, trail + (path,))
         if not has_includes:
             return
         analyser = Analyser(path, route["context"], routing=True)
@@ -180,7 +186,7 @@ def compile_sources(upstream, report, definition, load_yaml):
         if not STATE_MARKER.search(source.decode("utf-8", "replace")):
             continue
         try:
-            facts, problems = Analyser(path, route["context"]).analyse(source)
+            facts, problems = Analyser(path, route["context"], overridden=route.get("overridden", ())).analyse(source)
             report.extend(problems)
             for fact in facts:
                 try:

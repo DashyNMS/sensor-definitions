@@ -277,3 +277,42 @@ discover_sensor(null,SensorType::State,$device,$oid . '.' . $index,0,$n,'State')
         members = 'public function discoverVlans() { while (unknown()) { } }'
         sensor = self.SENSOR % ("'state'", "'example'")
         self.assertEqual(([('example', ['Ready'])], []), self.states_of(sensor + '->withStates(' + self.READY + ');', members))
+
+    def test_a_table_passed_by_possible_reference_is_not_reused(self):
+        sensor = self.SENSOR % ("'state'", "'example'")
+        for change in ("array_walk($states, function (&$row) { $row['descr'] = 'Failed'; });", 'sort($states);', '$this->other($states);',
+                       '$other = &$states;', '$states += $runtime;', '$rows->each(function () use (&$states) { $states = []; });',
+                       '$runtime ? sort($states) : null;'):
+            with self.subTest(change=change):
+                body = '$states = ' + self.READY + '; ' + change
+                self.assertEqual(([], ['Runtime or missing state translations']), self.states_of(body + sensor + '->withStates($states);'))
+                members = 'private static function table() { ' + body + ' return $states; }'
+                self.assertEqual(([], ['Runtime or missing state translations']), self.states_of(sensor + '->withStates(self::table());', members))
+        body = '$states = ' + self.READY + '; $n = count($states); '
+        self.assertEqual(([('example', ['Ready'])], []), self.states_of(body + sensor + '->withStates($states);'))
+
+    def test_unkeyed_and_unpacked_rows_follow_the_highest_numeric_key(self):
+        sensor = self.SENSOR % ("'state'", "'example'")
+        failed, ready = "['value' => 2, 'generic' => 2, 'descr' => 'Failed']", self.READY[1:-1]
+        for states in ('[0 => ' + failed + ', ...[' + ready + ']]', '[5 => ' + failed + ', ' + ready + ']'):
+            with self.subTest(states=states):
+                self.assertEqual(([('example', ['Failed', 'Ready'])], []), self.states_of(sensor + '->withStates(' + states + ');'))
+
+    def test_loop_bindings_replace_the_value_from_before_the_loop(self):
+        sensor = (self.SENSOR % ("'state'", '$name')) + '->withStates(' + self.READY + ');'
+        for binding in ('$name', '$name => $x', '$x => $name', '[$name]'):
+            with self.subTest(binding=binding):
+                facts, _ = self.states_of("$name = 'before'; foreach (['after'] as " + binding + ') {} ' + sensor)
+                self.assertIsInstance(facts[0][0], Unknown)
+        self.assertEqual('before', self.states_of("$name = 'before'; foreach ([] as $name) {} " + sensor)[0][0][0])
+
+    def test_a_sensor_translated_on_only_some_paths_is_reported(self):
+        body = '$s = ' + self.SENSOR % ("'state'", "'example'") + '; '
+        states = '$s->withStates(' + self.READY + ')'
+        for paths in ('if ($runtime) { return $s; } return ' + states + ';', 'if ($runtime) { ' + states + '; } $sensors->push($s);',
+                      'return $runtime ? ' + states + ' : $s;', '$runtime ? ' + states + ' : null; return $s;'):
+            with self.subTest(paths=paths):
+                facts, problems = self.states_of(body + paths)
+                self.assertEqual([('example', ['Ready'])], facts)
+                self.assertEqual(['State sensor without static translations'], problems)
+        self.assertEqual([], self.states_of(body + 'if ($runtime) { ' + states + '; } else { ' + states + '; } return $s;')[1])

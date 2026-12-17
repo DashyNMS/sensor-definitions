@@ -64,6 +64,24 @@ class OsClassStateTests(unittest.TestCase):
         self.assertEqual(['cpqDaPhyDrvSmartStatus', 'cpqDaPhyDrvStatus'], sorted(item['match']['sensorType'] for item in mappings))
         self.assertEqual({'LibreNMS/OS/Traits/HpInsightAgents.php'}, {ref['path'] for item in mappings for ref in item['sourceRefs']})
 
+    def test_a_class_replaces_the_methods_of_a_trait_it_uses(self):
+        row = "[['value' => 1, 'generic' => 0, 'descr' => '%s']]"
+        trait = ("<?php namespace LibreNMS\\OS\\Traits; trait Shared { public function discoverShared() {"
+                 " return (new Sensor(['sensor_class' => 'state', 'sensor_type' => 'shared', 'sensor_oid' => '.1.3.6.1.4.1.32473.1']))->withStates(self::table()); }"
+                 " private static function table() { return " + row % 'Ready' + "; } }")
+        header = '<?php namespace LibreNMS\\OS; class Example extends \\LibreNMS\\OS { use Traits\\Shared'
+        for body, found, reasons in (
+            ('; }', ['shared'], []),
+            ('; public function discoverShared() { return null; } }', [], []),
+            ('; private static function table() { return ' + row % 'Failed' + '; } }', [], ['Runtime or missing state translations']),
+            (' { discoverShared as protected discoverOther; } }', [], ['Trait adaptations require scope analysis']),
+        ):
+            with self.subTest(body=body):
+                mappings, rules, report, _ = self.compile('os: example\n', {'LibreNMS/OS/Example.php': header + body, 'LibreNMS/OS/Traits/Shared.php': trait})
+                self.assertEqual(found, [item['match']['sensorType'] for item in mappings])
+                self.assertEqual([], rules)
+                self.assertEqual(reasons, [item['reason'] for item in report])
+
     def test_missing_traits_are_reported_and_others_are_not_followed(self):
         example = '<?php namespace LibreNMS\\OS; use App\\Elsewhere; class Example extends \\LibreNMS\\OS { use Elsewhere; use Traits\\Missing; }'
         _, _, report, _ = self.compile('os: example\n', {'LibreNMS/OS/Example.php': example})
