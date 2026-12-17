@@ -24,10 +24,14 @@ def routes(upstream, load_yaml, report=None):
     result = []
     report = [] if report is None else report
     router = upstream / "includes/discovery/sensors.inc.php"
-    for file in sorted((upstream / "resources/definitions/os_detection").glob("*.yaml")):
-        data = load_yaml(file.read_text(encoding="utf-8")) or {}
+    detections = [(file, load_yaml(file.read_text(encoding="utf-8")) or {})
+                  for file in sorted((upstream / "resources/definitions/os_detection").glob("*.yaml"))]
+    # Only simple values: an OS class can branch on one of these settings.
+    defined = frozenset(key for _, data in detections for key, value in data.items() if isinstance(value, (str, bool, int)))
+    for file, data in detections:
         os_name = data.get("os", file.stem)
         group_name = data.get("group") or ""
+        first = len(result)
         context = {"os": os_name, "os_group": data.get("group")}
         if not isinstance(os_name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", os_name):
             raise ValueError("Unsafe source OS identity")
@@ -48,6 +52,7 @@ def routes(upstream, load_yaml, report=None):
         names = [os_name, *([data["group"]] if isinstance(data.get("group"), str) else [])]
         if data.get("rfc1628_compat") is True:
             names.append("rfc1628")
+        settings = ({key: value for key, value in data.items() if key in defined and isinstance(value, (str, bool, int))}, defined)
         for name in names:
             path = "includes/discovery/sensors/state/" + name + ".inc.php"
             if (upstream / path).is_file():
@@ -59,6 +64,8 @@ def routes(upstream, load_yaml, report=None):
             for include in analysis.includes:
                 if safe_source(upstream, include["path"]).is_file():
                     result.append({"path": include["path"], "context": context, "conditions": include["conditions"]})
+        for route in result[first:]:
+            route["settings"] = settings
     expanded = []
     metadata = {}
     def follow(route, trail=()):
@@ -100,7 +107,7 @@ def routes(upstream, load_yaml, report=None):
                 # moves into one, the coverage gate reports it as lost.
         expanded.append(route)
         for inherited, overridden in inherited_sources:
-            follow({"path": inherited, "context": route["context"], "conditions": route["conditions"], "overridden": overridden}, trail + (path,))
+            follow({"path": inherited, "context": route["context"], "conditions": route["conditions"], "overridden": overridden, "settings": route["settings"]}, trail + (path,))
         if not has_includes:
             return
         analyser = Analyser(path, route["context"], routing=True)
@@ -110,7 +117,7 @@ def routes(upstream, load_yaml, report=None):
             for included in analyser.includes:
                 if safe_source(upstream, included["path"]).is_file():
                     follow({"path": included["path"], "context": route["context"],
-                        "conditions": route["conditions"] + included["conditions"]}, trail + (path,))
+                        "conditions": route["conditions"] + included["conditions"], "settings": route["settings"]}, trail + (path,))
         except (ValueError, TypeError, KeyError, IndexError) as error:
             report.append({"path": path, "reason": "Source routing analysis failed closed: " + str(error)})
     for route in result:
@@ -186,7 +193,7 @@ def compile_sources(upstream, report, definition, load_yaml):
         if not STATE_MARKER.search(source.decode("utf-8", "replace")):
             continue
         try:
-            facts, problems = Analyser(path, route["context"], overridden=route.get("overridden", ())).analyse(source)
+            facts, problems = Analyser(path, route["context"], overridden=route.get("overridden", ()), settings=route["settings"]).analyse(source)
             report.extend(problems)
             for fact in facts:
                 try:

@@ -37,6 +37,20 @@ class Unknown:
         return "Unknown(" + repr(self.expression) + ", " + repr(self.origin) + ")"
 
 
+class Closure(Unknown):
+    """An arrow function held in a variable, with the values it captured."""
+    def __init__(self, node, env):
+        super().__init__(node.text.decode("utf-8"))
+        self.node = node
+        self.env = env
+
+    def __deepcopy__(self, memo):
+        return self
+
+    def __repr__(self):
+        return "Closure(" + str(id(self)) + ")"
+
+
 class DeviceValues(dict):
     def get(self, key, default=None):
         return super().get(key) if key in self else Unknown("Unmodelled device field", "device:unsupported")
@@ -197,7 +211,7 @@ def bounded(value, depth=0):
 
 
 class Analyser:
-    def __init__(self, path="fixture.php", context=None, routing=False, overridden=()):
+    def __init__(self, path="fixture.php", context=None, routing=False, overridden=(), settings=None):
         self.path = path
         self.context = context or {}
         self.facts = []
@@ -213,6 +227,8 @@ class Analyser:
         self.translated = set()
         self.unfinished = set()
         self.overridden = frozenset(overridden)
+        self.settings = settings
+        self.sites = ()
 
     def problem(self, node, reason):
         self.problems.append({"path": self.path, "line": node.start_point.row + 1, "reason": reason})
@@ -255,6 +271,41 @@ class Analyser:
         self.sensors, self.translated = sensors, translated
         return None
 
+    def bind(self, function, node, args):
+        """Match plain positional arguments to parameters, or None if that needs more of PHP's rules."""
+        supplied = [item for item in node.child_by_field_name("arguments").named_children if item.type != "comment"]
+        if any(item.type != "argument" or item.child_by_field_name("name") or item.named_children[-1].type == "variadic_unpacking" for item in supplied):
+            return None
+        local = {}
+        for index, parameter in enumerate(item for item in function.child_by_field_name("parameters").named_children if item.type != "comment"):
+            default = parameter.child_by_field_name("default_value")
+            if parameter.type != "simple_parameter" or parameter.child_by_field_name("reference_modifier") or index >= len(args) and default is None:
+                return None
+            local[self.text(parameter.child_by_field_name("name"))] = deepcopy(args[index]) if index < len(args) else self.expr(default, {})
+        return local
+
+    def invoke(self, closure, node, args, env):
+        """Evaluate an arrow function where it is called. Its sensors belong to that call."""
+        bound = self.bind(closure.node, node, args) if len(self.sites) < 8 else None
+        if bound is None:
+            return Unknown(self.text(node))
+        sites, self.sites = self.sites, self.sites + (node.start_byte,)
+        try:
+            return self.expr(closure.node.child_by_field_name("body"), {**deepcopy(closure.env), **bound, "@conditions": deepcopy(env.get("@conditions", []))})
+        finally:
+            self.sites = sites
+
+    def setting(self, args):
+        """An OS setting, from the definition that selected this source."""
+        if self.settings is None or len(args) < 2 or args[0] != self.context.get("os") or not isinstance(args[1], str):
+            return None
+        own, defined = self.settings
+        if args[1] in own:
+            return own[args[1]]
+        # Absence only means the default for something OS definitions do set.
+        # Anything else is configured elsewhere and stays unknown.
+        return (args[2] if len(args) > 2 else False) if args[1] in defined else None
+
     def call(self, node, args, env):
         """Inline a same-class static method when every reachable return gives one value."""
         text = self.text(node)
@@ -264,15 +315,10 @@ class Analyser:
         # A subclass can replace what static:: means, unless the method is private.
         if "static_modifier" not in modifiers or scope != "self" and modifiers.get("visibility_modifier") != "private":
             return Unknown(text)
-        supplied = node.child_by_field_name("arguments").named_children
-        if any(item.type != "argument" or item.child_by_field_name("name") or item.named_children[-1].type == "variadic_unpacking" for item in supplied):
+        bound = self.bind(method, node, args)
+        if bound is None:
             return Unknown(text)
-        local = {"$device": env.get("$device"), "@states": {}, "@conditions": []}
-        for index, parameter in enumerate(method.child_by_field_name("parameters").named_children):
-            default = parameter.child_by_field_name("default_value")
-            if parameter.type != "simple_parameter" or parameter.child_by_field_name("reference_modifier") or index >= len(args) and default is None:
-                return Unknown(text)
-            local[self.text(parameter.child_by_field_name("name"))] = deepcopy(args[index]) if index < len(args) else self.expr(default, {})
+        local = {"$device": env.get("$device"), "@states": {}, "@conditions": [], **bound}
 
         def evaluate():
             self.returns.append([])
@@ -301,12 +347,16 @@ class Analyser:
             pending.extend(child.named_children)
         return False
 
-    def by_reference(self, node):
+    def by_reference(self, node, env):
         """Arguments that a call outside PURE_FUNCTIONS could change."""
         name = self.text(node.child_by_field_name("function")).lstrip("\\").lower()
         if node.type == "function_call_expression" and (name in PURE_FUNCTIONS or name.startswith("snmp")):
             return []
-        if node.type == "scoped_call_expression" and self.text(node.child_by_field_name("scope")).split("\\")[-1] in ("StateTranslation", "SnmpQuery"):
+        if isinstance(env.get(self.text(node.child_by_field_name("function"))), Closure):
+            parameters = env[self.text(node.child_by_field_name("function"))].node.child_by_field_name("parameters").named_children
+            if not any(child.type == "reference_modifier" for parameter in parameters for child in parameter.children):
+                return []
+        if node.type == "scoped_call_expression" and self.text(node.child_by_field_name("scope")).split("\\")[-1] in ("StateTranslation", "SnmpQuery", "LibrenmsConfig"):
             return []
         if node.type.endswith("member_call_expression") and self.text(node.child_by_field_name("name")) in PURE_METHODS:
             return []
@@ -333,7 +383,7 @@ class Analyser:
         target["@translated"] = True
         self.translated.update([target["@node"]])
 
-    def reassigned(self, node):
+    def reassigned(self, node, env):
         """Variables this code can change, whose earlier value is stale once it has run."""
         names, pending = set(), [node]
         while pending:
@@ -347,7 +397,7 @@ class Analyser:
             elif child.type == "foreach_statement":
                 targets = child.named_children[1:2]
             elif child.type in CALLS:
-                targets = self.by_reference(child)
+                targets = self.by_reference(child, env)
             else:
                 continue
             while targets:
@@ -358,6 +408,9 @@ class Analyser:
                     targets.extend(target.named_children[:1])
                 elif target.type in ("list_literal", "pair", "by_ref"):
                     targets.extend(target.named_children)
+        if any(isinstance(env.get(name), Closure) for name in names):
+            # What a replaced arrow function does with its arguments is unknown.
+            return self.reassigned(node, {name: value for name, value in env.items() if name not in names})
         return names
 
     def guarded(self, node, condition, env, negate=False):
@@ -429,14 +482,14 @@ class Analyser:
     def expr(self, node, env):
         value = self.evaluate(node, env)
         if node is not None:
-            if node.type in CALLS and self.by_reference(node):
-                self.invalidate(set().union(*(self.reference_names(item) for item in self.by_reference(node))), env)
+            if node.type in CALLS and self.by_reference(node, env):
+                self.invalidate(set().union(*(self.reference_names(item) for item in self.by_reference(node, env))), env)
             elif node.type in ("augmented_assignment_expression", "reference_assignment_expression"):
-                self.invalidate(self.reassigned(node) | self.reference_names(node.child_by_field_name("right")), env)
+                self.invalidate(self.reassigned(node, env) | self.reference_names(node.child_by_field_name("right")), env)
             elif node.type == "anonymous_function":
                 for clause in node.named_children:
                     if clause.type == "anonymous_function_use_clause":
-                        self.invalidate(self.reassigned(clause), env)
+                        self.invalidate(self.reassigned(clause, env), env)
         return value
 
     def reference_names(self, node):
@@ -611,6 +664,8 @@ class Analyser:
             return self.expr(default, env) if known(value) and default else Unknown(text)
         if kind == "function_call_expression":
             name, args = self.text(node.child_by_field_name("function")), self.args(node, env)
+            if isinstance(env.get(name), Closure):
+                return self.invoke(env[name], node, args, env)
             if name == "create_state_index" and len(args) >= 2:
                 if node.parent.type != "expression_statement":
                     raise ValueError("State registration in an expression requires scope analysis")
@@ -653,6 +708,9 @@ class Analyser:
                 return {"descr": args[0], "value": args[1], "generic": args[2]}
             if scope.lower() in ("self", "static"):
                 return self.call(node, args, env)
+            if scope == "LibrenmsConfig" and name == "getOsSetting":
+                value = self.setting(args)
+                return value if value is not None else Unknown(text)
             if scope == "SnmpQuery":
                 return Unknown(text, "snmp-table" if name in ("walk", "multiwalk") else "snmp-query")
             return Unknown(text)
@@ -661,13 +719,15 @@ class Analyser:
             if not args or not isinstance(args[0], dict):
                 return Unknown(text)
             if args[0].get("sensor_class") == "state":
-                self.sensors[node.start_byte] = node
-            return {"@sensor": args[0], "@node": node.start_byte}
+                self.sensors[self.sites + (node.start_byte,)] = node
+            return {"@sensor": args[0], "@node": self.sites + (node.start_byte,)}
         if kind == "member_call_expression":
             target = self.expr(node.child_by_field_name("object"), env)
             name, args = self.text(node.child_by_field_name("name")), self.args(node, env)
             if self.text(node.child_by_field_name("object")) == "$this" and name in ("getDevice", "getDeviceArray"):
                 return env["$device"]
+            if self.text(node.child_by_field_name("object")) == "$this" and name == "getName" and self.context.get("os"):
+                return self.context["os"]
             if isinstance(target, Unknown) and target.origin in ("snmp-query", "snmp-table"):
                 return Unknown(text, "snmp-table" if name in ("walk", "multiwalk", "valuesByIndex", "valuesByIndexNumber") else target.origin)
             if name == "discover" and args and isinstance(args[0], dict):
@@ -715,9 +775,11 @@ class Analyser:
                             self.unfinished.add(value["@node"])
             for _, branch in branches:
                 if branch:
-                    self.invalidate(self.reassigned(branch), env)
+                    self.invalidate(self.reassigned(branch, env), env)
         if kind in ("anonymous_function", "arrow_function") and self.has_translations(node):
             self.problem(node, "State translations inside a closure")
+        elif kind == "arrow_function" and not any(child.type == "reference_modifier" for child in node.children):
+            return Closure(node, deepcopy({name: value for name, value in env.items() if name != "@states"}))
         return Unknown(text)
 
     def assign(self, node, value, env):
@@ -901,7 +963,7 @@ class Analyser:
                 entries = list(collection.items()) if isinstance(collection, dict) else [(Unknown("index", "snmp-index" if snmp else None), Unknown("row", "snmp-row" if snmp else None))]
                 if len(entries) > 1024:
                     raise LimitExceeded("PHP static loop size limit")
-                stale = {name: Unknown("Loop-carried value " + name) for name in self.reassigned(node) if name in original and name != "$device"}
+                stale = {name: Unknown("Loop-carried value " + name) for name in self.reassigned(node, original) if name in original and name != "$device"}
                 if values[1].type == "by_ref" or values[1].type == "pair" and values[1].named_children[-1].type == "by_ref":
                     stale[self.text(values[0])] = Unknown("Array changed by reference")
                 for position, (key, value) in enumerate(entries):
