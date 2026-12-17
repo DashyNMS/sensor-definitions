@@ -52,7 +52,7 @@ def routes(upstream, load_yaml, report=None):
         names = [os_name, *([data["group"]] if isinstance(data.get("group"), str) else [])]
         if data.get("rfc1628_compat") is True:
             names.append("rfc1628")
-        settings = ({key: value for key, value in data.items() if key in defined and isinstance(value, (str, bool, int))}, defined)
+        settings = (data, defined)
         for name in names:
             path = "includes/discovery/sensors/state/" + name + ".inc.php"
             if (upstream / path).is_file():

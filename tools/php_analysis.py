@@ -228,7 +228,8 @@ class Analyser:
         self.unfinished = set()
         self.overridden = frozenset(overridden)
         self.settings = settings
-        self.sites = ()
+        self.depth = 0
+        self.allocations = 0
 
     def problem(self, node, reason):
         self.problems.append({"path": self.path, "line": node.start_point.row + 1, "reason": reason})
@@ -286,14 +287,14 @@ class Analyser:
 
     def invoke(self, closure, node, args, env):
         """Evaluate an arrow function where it is called. Its sensors belong to that call."""
-        bound = self.bind(closure.node, node, args) if len(self.sites) < 8 else None
+        bound = self.bind(closure.node, node, args) if self.depth < 8 else None
         if bound is None:
             return Unknown(self.text(node))
-        sites, self.sites = self.sites, self.sites + (node.start_byte,)
+        self.depth += 1
         try:
             return self.expr(closure.node.child_by_field_name("body"), {**deepcopy(closure.env), **bound, "@conditions": deepcopy(env.get("@conditions", []))})
         finally:
-            self.sites = sites
+            self.depth -= 1
 
     def setting(self, args):
         """An OS setting, from the definition that selected this source."""
@@ -301,7 +302,8 @@ class Analyser:
             return None
         own, defined = self.settings
         if args[1] in own:
-            return own[args[1]]
+            # A list or map is set, so the default doesn't apply either.
+            return own[args[1]] if isinstance(own[args[1]], (str, bool, int)) else None
         # Absence only means the default for something OS definitions do set.
         # Anything else is configured elsewhere and stays unknown.
         return (args[2] if len(args) > 2 else False) if args[1] in defined else None
@@ -372,7 +374,7 @@ class Analyser:
         for name in names:
             value = env.get(name)
             # Objects are handles, and the device is modelled separately.
-            if name in env and name != "$device" and not isinstance(value, Unknown) and not (isinstance(value, dict) and "@sensor" in value):
+            if name in env and name != "$device" and (isinstance(value, Closure) or not isinstance(value, Unknown)) and not (isinstance(value, dict) and "@sensor" in value):
                 env[name] = Unknown("Possibly changed value " + name)
 
     @staticmethod
@@ -381,7 +383,7 @@ class Analyser:
 
     def translate(self, target):
         target["@translated"] = True
-        self.translated.update([target["@node"]])
+        self.translated.update([target["@id"]])
 
     def reassigned(self, node, env):
         """Variables this code can change, whose earlier value is stale once it has run."""
@@ -718,9 +720,11 @@ class Analyser:
             args = self.args(node, env)
             if not args or not isinstance(args[0], dict):
                 return Unknown(text)
+            # One expression can build many sensors, and each needs its own states.
+            self.allocations += 1
             if args[0].get("sensor_class") == "state":
-                self.sensors[self.sites + (node.start_byte,)] = node
-            return {"@sensor": args[0], "@node": self.sites + (node.start_byte,)}
+                self.sensors[self.allocations] = node
+            return {"@sensor": args[0], "@id": self.allocations}
         if kind == "member_call_expression":
             target = self.expr(node.child_by_field_name("object"), env)
             name, args = self.text(node.child_by_field_name("name")), self.args(node, env)
@@ -772,7 +776,7 @@ class Analyser:
                     if branch:
                         value = self.expr(branch, self.guarded(node.child_by_field_name("condition"), condition, env, field == "alternative"))
                         if self.untranslated(value):
-                            self.unfinished.add(value["@node"])
+                            self.unfinished.add(value["@id"])
             for _, branch in branches:
                 if branch:
                     self.invalidate(self.reassigned(branch, env), env)
@@ -873,7 +877,7 @@ class Analyser:
                 else:
                     sensors = [value for value in values if isinstance(value, dict) and "@sensor" in value]
                     if any(value.get("@translated") for value in sensors):
-                        self.unfinished.update(value["@node"] for value in sensors if self.untranslated(value))
+                        self.unfinished.update(value["@id"] for value in sensors if self.untranslated(value))
                     joined[key] = values[0] if all(repr(value) == repr(values[0]) for value in values) else Unknown("Conditional value " + key)
             if dropped:
                 joined["@partialFlow"] = True
@@ -999,7 +1003,7 @@ class Analyser:
                 for env in contexts:
                     value = self.expr(node.named_children[0], env) if node.named_children else None
                     if self.untranslated(value):
-                        self.unfinished.add(value["@node"])
+                        self.unfinished.add(value["@id"])
                     if self.returns:
                         self.returns[-1].append(value)
             return []
@@ -1029,7 +1033,7 @@ class Analyser:
         device.update(self.context)
         self.members(root)
         self.block(root, [{"$device": device, "@states": {}, "@conditions": []}])
-        for key, node in sorted(self.sensors.items()):
-            if key not in self.translated or key in self.unfinished:
-                self.problem(node, "State sensor without static translations")
+        incomplete = {node.start_byte: node for key, node in self.sensors.items() if key not in self.translated or key in self.unfinished}
+        for _, node in sorted(incomplete.items()):
+            self.problem(node, "State sensor without static translations")
         return self.facts, self.problems
