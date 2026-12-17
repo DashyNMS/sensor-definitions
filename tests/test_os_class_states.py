@@ -23,11 +23,12 @@ def load(text):
 class OsClassStateTests(unittest.TestCase):
     def compile(self, detection, sources=None):
         """Compile the fixtures for one OS, with any extra synthetic sources."""
+        sources = {'resources/definitions/os_detection/ups.yaml': 'os: ups\nrfc1628_compat: true\n', **(sources or {})}
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             shutil.copytree(FIXTURES / 'LibreNMS', root / 'LibreNMS')
             (root / 'LibreNMS/OS.php').write_text('<?php namespace LibreNMS; class OS {}')
-            for path, text in {'resources/definitions/os_detection/example.yaml': detection, **(sources or {})}.items():
+            for path, text in {'resources/definitions/os_detection/example.yaml': detection, **sources}.items():
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).write_text(text)
             report = []
@@ -81,6 +82,27 @@ class OsClassStateTests(unittest.TestCase):
                 self.assertEqual(found, [item['match']['sensorType'] for item in mappings])
                 self.assertEqual([], rules)
                 self.assertEqual(reasons, [item['reason'] for item in report])
+
+    def test_ups_states_follow_the_setting_in_the_os_definition(self):
+        source = '<?php namespace LibreNMS\\OS; class %s extends \\LibreNMS\\OS { use Traits\\UpsMib; }'
+        mappings, rules, report, _ = self.compile('os: example\n', {
+            'LibreNMS/OS/Example.php': source % 'Example', 'LibreNMS/OS/Ups.php': source % 'Ups'})
+        self.assertEqual([], report)
+        self.assertEqual([], rules)
+        self.assertEqual(['ups/upsBatteryStatusState/1.3.6.1.2.1.33.1.2.1.0', 'ups/upsOutputSourceState/1.3.6.1.2.1.33.1.4.1.0',
+                          'ups/upsTestResult/1.3.6.1.2.1.33.1.7.3.0'], sorted(item['id'] for item in mappings))
+        battery = next(item for item in mappings if 'Battery' in item['id'])
+        self.assertEqual([('1', 'Unknown', 'unknown'), ('2', 'Normal', 'ok'), ('3', 'Low', 'critical'), ('4', 'Depleted', 'critical')],
+                         [(row['value'], row['label'], row['genericState']) for row in battery['states']])
+
+    def test_raspberry_pi_states_survive_the_arrow_function_that_builds_them(self):
+        mappings, _, report, _ = self.compile('os: linux\n', {'LibreNMS/OS/Shared/Unix.php': '<?php namespace LibreNMS\\OS\\Shared; class Unix extends \\LibreNMS\\OS {}'})
+        prefix = 'linux/raspberry_codec/1.3.6.1.4.1.8072.1.3.2.4.1.2.9.114.97.115.112.98.101.114.114.121.'
+        self.assertEqual({prefix + str(line) for line in range(8, 14)}, {item['id'] for item in mappings})
+        self.assertEqual({(('2', 'enabled', 'ok'), ('3', 'disabled', 'unknown'))},
+                         {tuple((row['value'], row['label'], row['genericState']) for row in item['states']) for item in mappings})
+        # The states of user-defined GPIO sensors come from the device.
+        self.assertIn('Runtime sensor class', [item['reason'] for item in report])
 
     def test_missing_traits_are_reported_and_others_are_not_followed(self):
         example = '<?php namespace LibreNMS\\OS; use App\\Elsewhere; class Example extends \\LibreNMS\\OS { use Elsewhere; use Traits\\Missing; }'

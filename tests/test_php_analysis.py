@@ -316,3 +316,44 @@ discover_sensor(null,SensorType::State,$device,$oid . '.' . $index,0,$n,'State')
                 self.assertEqual([('example', ['Ready'])], facts)
                 self.assertEqual(['State sensor without static translations'], problems)
         self.assertEqual([], self.states_of(body + 'if ($runtime) { ' + states + '; } else { ' + states + '; } return $s;')[1])
+
+    def test_os_settings_come_only_from_the_os_definitions(self):
+        sensor = self.SENSOR % ("'state'", "'example'") + '->withStates(' + self.READY + ');'
+        source = "<?php class Example { function discover() { if (! LibrenmsConfig::getOsSetting(%s, '%s', false)) { return; } " + sensor + ' } }'
+        def found(key, own, name='$this->getName()'):
+            facts, problems = Analyser(context={'os': 'example'}, settings=(own, frozenset({'known'}))).analyse((source % (name, key)).encode())
+            return [fact['conditions'] for fact in facts], problems
+        self.assertEqual(([[]], []), found('known', {'known': True}))
+        self.assertEqual(([], []), found('known', {'known': False}))
+        self.assertEqual(([], []), found('known', {}))
+        # Nothing here says what these are, so the rule keeps an unsupported condition.
+        for arguments in (('elsewhere', {}), ('known', {'known': [True]}), ('known', {'known': True}, '$this->other()')):
+            with self.subTest(arguments=arguments):
+                conditions, _ = found(*arguments)
+                self.assertIn('unsupported', repr(conditions))
+
+    def test_sensors_built_by_an_arrow_function_use_the_arguments_of_each_call(self):
+        make = "$make = fn (SensorType $type, string $name, array $extra = []) => new Sensor(['sensor_class' => $type->value, 'sensor_type' => $prefix . $name, 'sensor_oid' => '.1.3.6.1.4.1.32473.1', ...$extra]); "
+        states = '->withStates(' + self.READY + ')'
+        body = "$prefix = 'my-'; " + make + "$prefix = 'later-'; $name = 'b'; "
+        self.assertEqual(([('my-a', ['Ready']), ('my-b', ['Ready'])], []),
+                         self.states_of(body + "$make(SensorType::State, 'a')" + states + '; $make(SensorType::State, $name, [])' + states + '; $make(SensorType::Count, $name);'))
+        self.assertEqual(([('my-a', ['Ready'])], ['State sensor without static translations']),
+                         self.states_of(body + "$make(SensorType::State, 'a')" + states + '; $make(SensorType::State, $name);'))
+        for call in ("$make(name: 'a', type: SensorType::State)", "$make(...$runtime)", '$make(SensorType::State)'):
+            with self.subTest(call=call):
+                self.assertEqual(([], ['State translations on a runtime sensor']), self.states_of(body + call + states + ';'))
+        self.assertEqual(([], ['State translations on a runtime sensor']),
+                         self.states_of(body + "if ($runtime) { $make = $other; } $make(SensorType::State, 'a')" + states + ';'))
+
+    def test_an_arrow_function_that_a_call_may_replace_is_not_used(self):
+        body = "$make = fn () => " + self.SENSOR % ("'state'", "'example'") + '; %s $make()->withStates(' + self.READY + ');'
+        self.assertEqual(([('example', ['Ready'])], []), self.states_of(body % ''))
+        self.assertEqual(([], ['State translations on a runtime sensor']), self.states_of(body % 'replace($make);'))
+
+    def test_each_sensor_built_in_a_loop_needs_its_own_states(self):
+        for build in ("new Sensor(['sensor_class' => 'state', 'sensor_type' => $n, 'sensor_oid' => '.1.3.6.1.4.1.32473.1'])", '$make($n)'):
+            with self.subTest(build=build):
+                body = ("$make = fn ($n) => new Sensor(['sensor_class' => 'state', 'sensor_type' => $n, 'sensor_oid' => '.1.3.6.1.4.1.32473.1']);"
+                        " foreach (['a', 'b'] as $n) { $s = " + build + "; if ($n === 'a') { $s->withStates(" + self.READY + '); } }')
+                self.assertEqual(([('a', ['Ready'])], ['State sensor without static translations']), self.states_of(body))
