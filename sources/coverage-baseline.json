@@ -1,5 +1,5 @@
 {
-  "catalogueVersion": "26.11.0",
+  "catalogueVersion": "26.12.1",
   "definitions": {
     "acano/c3gGsmCurrentBand/1.3.6.1.4.1.9.9.661.1.3.4.1.1.3": "94f74100d259042ea7d96dfd180831862d9475016216bbf6366244f28d32b5f4",
     "acano/c3gGsmCurrentRoamingStatus/1.3.6.1.4.1.9.9.661.1.3.2.1.6": "780c9ed5dde053bef4eb2ecba958679ffdfa1c570553fc796dc3c64e0fe6e3c8",
@@ -323,7 +323,7 @@
     "audiocodes/accountRowStatus/1.3.6.1.4.1.5003.9.10.3.1.1.22.21.1.2": "6bf5c2bfd0e8d4f93992e6638b0b5fb96d77427513899d45ca0ff0f9e4e050a7",
     "audiocodes/channelHookState/1.3.6.1.4.1.5003.9.10.1.4.1.1.1": "64f9fdcfbacf1127ad429cf631263ca9bb1bbd86f26ffafa0b27112cc10bb07f",
     "audiocodes/dsx1LoopbackConfig/1.3.6.1.2.1.10.18.6.1.9": "1db9f4697eaee88b1ab2b18d7bb7ae71f0433ca1d197f6e72c6679860ff09289",
-    "aviat-wtm/aviatModemCurModulationRx/1.3.6.1.4.1.2509.9.3.2.1.1.14": "9fbdb53b229b025e29fad7fe1286c5ab7f3ea33b58ec928c4be9c5126a89ebdd",
+    "aviat-wtm/aviatModemCurModulationRx/1.3.6.1.4.1.2509.9.3.2.1.1.14": "01177329e1164ece2535b0f8adc242fbf23231c56eaf8837b20b682a7f1b16ca",
     "avocent/acsPowerSupplyStatePw1/1.3.6.1.4.1.10418.16.2.1.8.2": "0825cb6ee9b10a44e94a8f535c34b9dc47a45a03e388efc49b76a66e69356258",
     "avocent/acsPowerSupplyStatePw2/1.3.6.1.4.1.10418.16.2.1.8.3": "64ba61239516c4a5cced76e35d6c7866f2c35ab2a81e98b4b5b7d340cb5dad57",
     "avocent/acsSerialPortTable/1.3.6.1.4.1.10418.16.2.3.2.1.3": "41fecc553ab5d4ab399bd9ff33d150de392ec1fa2db812e6d7dd0a525d4504df",
@@ -333,9 +333,9 @@
     "avocent/pmPowerMgmtPhasesTableAlarm/1.3.6.1.4.1.10418.17.2.5.9.1.45": "a82a1ba730b8bfdcfac923384c0e4599fc3e9f740d0a5a88e2150f2efd7e2965",
     "avtech/power/1.3.6.1.4.1.20916.1.11.1.1.3.1": "0ffc69fb6880e3b5c30aff05bab346b14afa1c087140f04ffb01138813a3d8e9",
     "avtech/power/1.3.6.1.4.1.20916.1.8.1.1.3.1": "382f43017d9f6c067bcfaab091183a15716ab95ad56114cc9308859e29530cce",
-    "avtech/relay/1.3.6.1.4.1.20916.1.11.1.1.6": "e2f092fb15353c00ed765152df2673ea104a36c770a90b15c40422189e852ba7",
-    "avtech/relay/1.3.6.1.4.1.20916.1.12.1.1.3": "cb5758ae099750ab3a9c025b4562983894b55929fca4a4e28ce496d333098322",
-    "avtech/relay/1.3.6.1.4.1.20916.1.8.1.1.6": "cd38bbed719410ee9b8fbbebf1d60fabc0afd9907f04ffc6c640c997dbbcd82f",
+    "avtech/relay/1.3.6.1.4.1.20916.1.11.1.1.6.1": "f5c79951283bf3a0b4ee5d6ef1de1993b04332da5b110a3ff5568179698e3839",
+    "avtech/relay/1.3.6.1.4.1.20916.1.11.1.1.6.2": "4b81c1f5f48046ae237b2cc7cc7dad3b380b988e54bdeb13fa9609e9b5294dbd",
+    "avtech/relay/1.3.6.1.4.1.20916.1.12.1.1.3.1": "acc57bd0cd1742c165f63fcbdf4e33e74441be6b8ce2567dc518481281340b5e",
     "awplus/AtFanState/1.3.6.1.4.1.207.8.4.4.3.12.1.1.7": "1d560e19723530b46e186827ebc3ad20dbd9c0053e9c99ab637004d62527e57f",
     "awplus/AtPowerSupplyState/1.3.6.1.4.1.207.8.4.4.3.12.4.2.1.6": "ede35aed259a6f9c24221e2da71096df93385ff5b96eb0726b6c7bb386dd2908",
     "awplus/AtTemperatureState/1.3.6.1.4.1.207.8.4.4.3.12.3.1.7": "18e894fad58a9b20516eb745233453e61c85599490908a4419d0ce5ae9a2a9f9",
@@ -1213,7 +1213,6 @@
     "jetstream/ddmStatusDataReady/1.3.6.1.4.1.11863.6.96.1.7.1.1.7": "19a749274d88a3ac63ba31faca434b9a8d0fcce07ebb93a3f8d3e51781cffaa5",
     "jetstream/ddmStatusLossSignal/1.3.6.1.4.1.11863.6.96.1.7.1.1.8": "705b09d08c046855cdc359b1c8831dd8d7f5da0bcf776a5d187daf05515dbd47",
     "jetstream/ddmStatusTxFault/1.3.6.1.4.1.11863.6.96.1.7.1.1.9": "37c2d6b140efc9d4c670ceb2c4fe89f9a02e68d0e53b7541e9548fbc4661a6cc",
-    "jetstream/tpPoePowerStatus/1.3.6.1.4.1.11863.6.56.1.1.2.1.1.11": "1ae4ffc262a44e74b0a7864fa1ba0470b2ea90633e9c6c939bd059159a7eecf7",
     "junos/POWER-ETHERNET-MIB::pethMainPseTable/1.3.6.1.2.1.105.1.3.1.1.3": "de59cbb61029f4809b416a585df1fe64ef6cc805bded8425acf786fd7870cd6d",
     "junos/jnxFruTable/1.3.6.1.4.1.2636.3.1.15.1.8": "d699f94c1a0d2f034a2efb696c2342fba80cbd97d5c2854d7fb2a8f05919e836",
     "junos/jnxRedAlarmState/1.3.6.1.4.1.2636.3.4.2.3.1": "a4979f1d835faf96ae4460d43d79c0e5ee70bd8c197872431a72e1865a53847a",
@@ -1535,7 +1534,7 @@
     "netsure/psHighestSeverityLevel/1.3.6.1.4.1.885.3.2.1.10": "af71eed1487f97503b8a35c73a276a5b6146c17a43c1723145a0ede89252e2ef",
     "nios/ibGridStatus/1.3.6.1.4.1.7779.3.1.1.2.1.12": "cbf855d404ed55584f68054529b230e8fcd2c7104dcf13cddda481ef01331494",
     "nios/ibHaStatus/1.3.6.1.4.1.7779.3.1.1.2.1.13": "472c6192acb834d0650ed7d58305630327510fa97fc1671c31111e81a7aedae2",
-    "nios/ibServiceStatus/1.3.6.1.4.1.7779.3.1.1.2.1.9.1.2": "625b8c43a4b5bfd3aad1d79b935e3f35bb272bc8a74cda093c135e36d39a296f",
+    "nios/ibServiceStatus/1.3.6.1.4.1.7779.3.1.1.2.1.9.1.2": "f5a6881b6bfdb3256229cca36c21587a835ac4c95ebf7d177ed22167c02c3f0c",
     "nokia-1830/TropicOchXcOperStateType/1.3.6.1.4.1.7483.2.2.4.5.2.1.3.1.14": "9540ba8d5ba5de6e0cb2960ef2a54f0208416f6ce486df374613049d516fdb06",
     "nokia-1830/tnCardStatusLEDColor/1.3.6.1.4.1.7483.2.2.3.1.2.1.2.1.17": "b4dfd54b9ae3dfb8a92943ba89061f9ad0d54d608a78df9bed7d73f72697f449",
     "nokia-1830/tnControlCardActivityState/1.3.6.1.4.1.7483.2.2.3.3.2.2.1.1": "cf4310f60b95b23590ec4aeb6a617a0a652c1735e8e81eac74fa5c39958dfbfb",
@@ -1807,12 +1806,12 @@
     "ray/ethPeer/1.3.6.1.4.1.33555.1.1.3.6": "e509aead4d02d11bbc50b3e5d2f22880f52402618de604f2b8989edd810ae710",
     "ray/lineStatus/1.3.6.1.4.1.33555.1.1.3.2": "d8853c30c0868573ccc990429344dcd21024b7e9a0c1691e625836d24aab8c18",
     "ray/rfPowerStatus/1.3.6.1.4.1.33555.1.1.3.4": "c2087a66bec02e46007539f3334b9e8386cb08fce967e71189f92fbb1aef43ab",
-    "ray/rxModulationIndex-ray/1.3.6.1.4.1.33555.1.2.1.8": "1dd9e23b806a63845bb1565b0e65852db32f224e9769e4dfc3a5d52032a75750",
+    "ray/rxModulationIndex-ray/1.3.6.1.4.1.33555.1.2.1.7": "c8fc4f546ee65ad062492dbbfc5b44ad372d480a5c0e93dad05a0c72b667503c",
     "ray/systemStatus/1.3.6.1.4.1.33555.1.1.3.1": "3843afa280f61f273c395c8151f4b2f0484690fc474914a1a3c1e7b2500d3c00",
-    "ray/txModulationIndex-ray/1.3.6.1.4.1.33555.1.2.1.7": "14bb9352444344dfc94df1c6c016103a39fe600130722731d811eaa7fdd063bb",
-    "ray3/rxModulationIndex-ray3/1.3.6.1.4.1.33555.4.2.1.8": "eb23901922c9f1226347b5bc72ba5462e40249b9e9164bd19bb790bc9a2e904f",
+    "ray/txModulationIndex-ray/1.3.6.1.4.1.33555.1.2.1.8": "847b15299541ba39de1befdd4a048fa118bbdf6ae199927237faba0eeaaa9641",
+    "ray3/rxModulationIndex-ray3/1.3.6.1.4.1.33555.4.2.1.7": "330926f87f014e8f1312fd545ec11aa348261f06af340896ad8074a03402088a",
     "ray3/systemStatus/1.3.6.1.4.1.33555.4.1.3.1": "48ff0b32b97f6a932f855fa9b8d259c102ede6c98c0be94fb412bf0eccd74322",
-    "ray3/txModulationIndex-ray3/1.3.6.1.4.1.33555.4.2.1.7": "1a0c876228c0e07d0801d7da32ec9728b2b7b3b67e9c32eab8f0900cc616552d",
+    "ray3/txModulationIndex-ray3/1.3.6.1.4.1.33555.4.2.1.8": "29da28b6c6855622d55455c5f8c7f7f10aae2bea388b6eb4b7a70c7df0cacbcb",
     "recoveryos/backupStatusString/1.3.6.1.4.1.21865.1.3.10.2.1.4": "ce78a7bf26ae3257c4b7c5890f1dd320c06e167f0aa014df6e452e43515e4f78",
     "remoteye4/upsBatteryStatus/1.3.6.1.4.1.186.1.19.2.5.1.5.1": "f9fc1c20259b9328a2359c87053895ae13c0e6a4c2f6a933d1c84ec7fb398caf",
     "rittal-cmc-iii-pu/cmcIIIUnitStatus/1.3.6.1.4.1.2606.7.2.1": "8e0b0f9df02508c8979fa46366dd13ea15c2a58821a682ee003090f59c3212d9",
@@ -1828,7 +1827,6 @@
     "routeros/mtxrGaugeStatus/1.3.6.1.4.1.14988.1.1.3.100.1.3": "661dfa6b95bfc2b519bef0d3b1051230c29dec02e55056184ea0404e5df640b0",
     "routeros/mtxrOpticalRxLoss/1.3.6.1.4.1.14988.1.1.19.1.1.3": "1983de8ff0157651c3ddb0941e6b201c44de210a8f210f4bda88d9366ad859ee",
     "routeros/mtxrOpticalTxFault/1.3.6.1.4.1.14988.1.1.19.1.1.4": "a835a8dc398868ba028584c902cd20a4e827291a3fdaae2ad3df9b27958b98ac",
-    "routeros/mtxrPOEStatus/1.3.6.1.4.1.14988.1.1.15.1.1.3": "afd737d77520cf167582ef31d033e93fdb6188ec9a491ff4934a5e22db979b25",
     "routeros/mtxrWl60GConnected/1.3.6.1.4.1.14988.1.1.1.8.1.4": "b06d91f9a821e41d605d764808c509fc4301b9e0b90fe31c3b23672c647769b9",
     "routeros/mtxrWl60GMode/1.3.6.1.4.1.14988.1.1.1.8.1.2": "1f0df858fdf9121c9a75d2f21ce73e82e4b84fba36e7eae747d47edf18f48ed8",
     "rs/dvbSTFault/1.3.6.1.4.1.19831.1.1.1.1.1.6": "112bc370da65fc6b5b2218f6a71ea27d2b0b7ccf07b7695919fa3d3733eb3ef2",
@@ -2067,7 +2065,6 @@
     "swos/mtxrHlPowerSupplyState/1.3.6.1.4.1.14988.1.1.3.15": "dfc67bc98d68587fcccc020e0a0784d162e321dd6751ba98e5e1eee2d8b1b7a0",
     "swos/mtxrOpticalRxLoss/1.3.6.1.4.1.14988.1.1.19.1.1.3": "0908c54104472462cefd6b245970cf309946e15d720dbc6ce827e23bf737bad4",
     "swos/mtxrOpticalTxFault/1.3.6.1.4.1.14988.1.1.19.1.1.4": "f0ef41dd24288fcfe4638c4463d6a4e234fe0e02569aaf10926dec2b4dbce5e5",
-    "swos/mtxrPOEStatus/1.3.6.1.4.1.14988.1.1.15.1.1.3": "357080d71bcbe5812243e49c7b39bd24c815333727661c471a67c9914af81c8f",
     "tachyon/wirelessPeerRxMcs/1.3.6.1.4.1.57344.1.2.6.1.11": "7e6d972c5f32a40d0649caeb169d2da4fe419689ff226d5b505d9d53a4607886",
     "tachyon/wirelessPeerTxMcs/1.3.6.1.4.1.57344.1.2.6.1.10": "f22cd4ce0f13f1bac581d60cce32ae978201c94f7708ca035a89007e6a929b7d",
     "tachyon/wirelessVapOperationMode/1.3.6.1.4.1.57344.1.2.4.1.5": "1e81515a59c8ede89a0a6231a934316a2d7203adf7e7c1ff64c3866903c2318d",
@@ -2294,19 +2291,6 @@
     "vertiv-ita2/systemStatus/1.3.6.1.4.1.13400.2.54.2.1.1": "f3662f71846c5c35090650f97b126d37d4982360e30b8e06eb54a3cd721cdfd8",
     "vertiv-ita2/upsOutputSource/1.3.6.1.4.1.13400.2.54.2.1.2": "727056dfc9f38dc6a345fc7ec5dc6b732ddd56b78f1b0a25258645cd7aa5163a",
     "vigintos/host2DevLanState/1.3.6.1.4.1.27993.5.6.1.4": "6d89f50981a6b725ef2b0b7e08696951dc269f4cde1aee8fa56edaea0a764ab2",
-    "viptela/c3gGsmCurrentBand/1.3.6.1.4.1.9.9.661.1.3.4.1.1.3": "1309a7602a0e096745164d5c6078c10c7867aa6a1c584831f26d3ad9fc29284d",
-    "viptela/c3gGsmCurrentRoamingStatus/1.3.6.1.4.1.9.9.661.1.3.2.1.6": "c1a49e84bb5760acade490911a4b9631cd224973192f21e2ad4001f4070b4c30",
-    "viptela/c3gGsmPacketService/1.3.6.1.4.1.9.9.661.1.3.2.1.5": "0c735f87a90b400a06ce63035c88e1d33284b8bbd7c68978a55c61a60b2ddb2a",
-    "viptela/c3gGsmSimStatus/1.3.6.1.4.1.9.9.661.1.3.5.1.1.2": "5c4eff5079997d471d6615601b755205d6a2338bdf952bcff0e27758a8eb2012",
-    "viptela/c3gModemStatus/1.3.6.1.4.1.9.9.661.1.3.1.1.6": "3a3dc2f782bcc31a22b73424a2827386e789c7cb77877ccd63ebd28fafc50db6",
-    "viptela/cRFCfgRedundancyOperMode/1.3.6.1.4.1.9.9.176.1.2.16": "2df8552f7464493e425f7a8def06ba015e9b8fb823822d337cf70d632e3affc3",
-    "viptela/cRFStatusPeerUnitState/1.3.6.1.4.1.9.9.176.1.1.4": "36047f8808f204be3c27daafe00d5e07cbbf9a385d0671d4fc0b9d1305cd58de",
-    "viptela/cRFStatusUnitState/1.3.6.1.4.1.9.9.176.1.1.2": "f4d29953fab9d89e19b68afe18654dbfde80b4e4528279b9ed1e96594d4d4498",
-    "viptela/cefcFRUPowerOperStatus/1.3.6.1.4.1.9.9.117.1.1.2.1.2": "8ee1e35493df8471f548194bae31eb1bd54b37babd476e9994d6643d94a2f3ec",
-    "viptela/crepSegmentComplete/1.3.6.1.4.1.9.9.601.1.3.1.1.4": "b95052a0a3a482f364a2c689dc68095084765188545af372a3faa256489e49b0",
-    "viptela/cswRingRedundant/1.3.6.1.4.1.9.9.500.1.1.3": "2ed34ee04283e6635136065ff928c0da8ffef9b34bca7453a49c1e36d5fb0700",
-    "viptela/cswSwitchRole/1.3.6.1.4.1.9.9.500.1.2.1.1.3": "5cf55bc59cac0dfc62473fec626e2b71067b8f1a8510a3959977e8d9de66b7e0",
-    "viptela/cswSwitchState/1.3.6.1.4.1.9.9.500.1.2.1.1.6": "87c1f6b0a38862c257396cb67897f433b648ffd65be4b8ae95b8cf99f2e34a15",
     "volius/vlsEdfaSwitchMode/1.3.6.1.4.1.34652.3.15": "8c509d0815b655b7fbeed3a4d0c5ad12cc191dbb7bb2fda977ee870833523139",
     "volius/vlsReceiverSwitchMode/1.3.6.1.4.1.34652.6.4": "e9c34fcaab71a1e45d19864aeac4bb8551aeb9a0e52cbe09b2701023abd78dae",
     "volius/vlsSwitchMode/1.3.6.1.4.1.34652.4.2": "aa1df2ebaef869a8ff1328d14209d07584a49b5bb6336fd2d4999f3b48d2f976",
@@ -2376,8 +2360,8 @@
     "zmtel/ulMCS/1.3.6.1.4.1.38595.10.3.7": "674ac51171567fb9787976ff881a8a156d81c63cbabe18f2e1e43e7725e3d7df",
     "zmtel/wanMode/1.3.6.1.4.1.38595.10.4.1": "e50e6d8f78ed6b6f0b94a8b683f91494a99594cd358a23aad3f8ec4982e95900",
     "zmtel/wanType/1.3.6.1.4.1.38595.10.4.2": "107e6e4e5a84d1948f439ff7bbe4ed4cd6e62cf4a770420e727555a861e70d81",
-    "zxa10/zxAnEnvFanOnlineStatus/1.3.6.1.4.1.3902.1082.10.10.2.4.11.1.6": "64ed2f25b5f95fdfa849be53e4853d580e036963ae3da4c250241d074e55b0b3",
-    "zxa10/zxAnEnvFanOperStatus/1.3.6.1.4.1.3902.1082.10.10.2.4.11.1.5": "c96dc2a305acc44e8f9b003acb3fb346b6e4d1726835daf9bcf3d2d1e8a6e6b4",
+    "zxa10/zxAnEnvFanOnlineStatus/1.3.6.1.4.1.3902.1082.10.10.2.4.11.1.6": "a583f4479d2e2acfa8afbc74c339c199270b5195a3b74e403d6d2fbb26ce237a",
+    "zxa10/zxAnEnvFanOperStatus/1.3.6.1.4.1.3902.1082.10.10.2.4.11.1.5": "74dbcb9ef38e98332f3436de222f3de82b21098d79cf78df670af75ce1dc7a03",
     "zxa10/zxAnPowerSupplyInVoltageStatus/1.3.6.1.4.1.3902.1082.10.10.2.3.11.1.3": "268b2fefacee26a923c28e3013949ab010055d4d7f7912717692882d43cc9454",
     "zxa10/zxr10FanStatus/1.3.6.1.4.1.3902.3.6002.2.3.1.7": "68ed964ea7101f8a81790fab4f4be064c69755f267229556de4286868c9ee0cc",
     "zxa10/zxr10PowerModulePhyStatus/1.3.6.1.4.1.3902.3.6002.2.6.2.1.4": "121f6d16e6533323d3d162af46c0e8cb51a3dfe55b7e5661ae169fed08e319ca",
@@ -2388,7 +2372,34 @@
     "zywall/vpnConnectStatus/1.3.6.1.4.1.890.1.6.22.2.4.1.6": "1cf0faccd250618f27f4ec8825de81b1f3252d7bac97e361a008859a2c0d4017"
   },
   "sourceOmissions": {
+    "LibreNMS/OS/Apc.php": [
+      "Runtime or missing state translations"
+    ],
+    "LibreNMS/OS/Avtech.php": [
+      "Runtime or unsupported OID identity",
+      "Runtime sensor class"
+    ],
     "LibreNMS/OS/Edgecos.php": [
+      "PHP discovery source has no extracted state mappings"
+    ],
+    "LibreNMS/OS/Linux.php": [
+      "Runtime sensor class"
+    ],
+    "LibreNMS/OS/RittalCmcIiiPu.php": [
+      "Runtime sensor class"
+    ],
+    "LibreNMS/OS/Traits/LegacySensorDiscovery.php": [
+      "State translations inside a closure",
+      "Unsupported PHP statement: try_statement"
+    ],
+    "LibreNMS/OS/Traits/LegacySensorPolling.php": [
+      "Runtime include path",
+      "Unsupported PHP statement: try_statement"
+    ],
+    "LibreNMS/OS/Traits/SafHpiSensors.php": [
+      "Runtime or missing state translations"
+    ],
+    "LibreNMS/OS/Traits/ServerHardware.php": [
       "PHP discovery source has no extracted state mappings"
     ],
     "includes/discovery/functions.inc.php": [
@@ -2528,5 +2539,5 @@
       "Duplicate state value"
     ]
   },
-  "upstreamRevision": "49d74d08e636521ceeb4d78b672ddec2a5ea8fdb"
+  "upstreamRevision": "ad283f803a2ac7eae28718d11a00c4555b25d289"
 }
