@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/librenms/librenms",
-  "revision": "ad283f803a2ac7eae28718d11a00c4555b25d289",
-  "release": "26.12.1",
+  "revision": "7fbd759e5fe04bbf1720379083632c7d9a128310",
+  "release": "26.12.2",
   "licence": "GPL-3.0-or-later",
   "paths": [
     "resources/definitions/os_discovery",
