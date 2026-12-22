@@ -1,7 +1,7 @@
 {
   "version": 1,
   "source": "DashyNMS/.github",
-  "revision": "243b2a318693d8b0f4019758a5abd4d6f132ce3a",
+  "revision": "25f16b1d6c2950b983d1019b8174dea1c57d2663",
   "files": {
     ".github/workflows/issue-metadata.yml": "fe4a59238200f9b50da4d8be4815256f58e91b215525530fefbd5566c932f5b8",
     "scripts/issue_metadata.py": "a1b3afd2a64bd930162ce05c8e8adda9086c6c25b53cbd958d0011d1166491ed",
@@ -13,7 +13,7 @@
     "scripts/security_check.py": "2f39fb758588b909933df3fb5ca4bd72bfb4b7ca564db9fe6cf4dd703440d46c",
     "scripts/tests/test_repository_policy.py": "5453b369ec8bcd05f6122c88fb97d8e14d922d54875785a56a66f58e8e73cb40",
     "scripts/tests/test_security_check.py": "5c5bfa891d05b15c27548fd3b29e7e173a36cab217cc0ef3baf673ebfb1d4655",
-    "requirements-security.txt": "8ef792183a1829355f32a7ee0b4cf94e7d5b6360fd44edba687a811dd05240b9",
+    "requirements-security.txt": "cfd55d8e9bac399ebfad8855623d882344fc9ee474bbbeef41bc1f16368729dd",
     "CODE_OF_CONDUCT.md": "ba945f39a5f1eb6dc9a2fb130338eb7dfd8819faf1caf7a1c78a7616ca29c62e",
     ".github/pull_request_template.md": "1e0e3a1db7b6e2bdacc16b49bd8ae1724d026c0575a5f4125cadb6e3c62eff2d",
     ".github/ISSUE_TEMPLATE/bug_report.yml": "5437a59009d3c3fefc330c22579e03ad6481611964221c0f61e6fa803642d458",
