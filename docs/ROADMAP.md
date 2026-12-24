@@ -17,7 +17,7 @@ What the sensor definitions project has delivered, and the decisions still open.
 | --- | --- |
 | On or off by default | On in both apps when no choice has been saved. Core's reader stays off until an app turns it on |
 | Where files go | The app's data folder, not beside the installed app |
-| Sign-out | The choice is kept. Desktop downloads the files again; Mobile keeps them unless the user chooses **Sign out and forget everything** |
+| Sign-out | Signing out keeps the choice. Desktop downloads the files again; Mobile keeps them. Mobile's **Sign out and forget everything** removes both |
 | Licensing | MIT for the original code and documentation; LibreNMS-derived data keeps its GPL-3.0-or-later terms. See [NOTICES.md](../NOTICES.md) |
 | Mappings that vary by device | Schema 2 conditions, never flattened into schema 1 |
 
