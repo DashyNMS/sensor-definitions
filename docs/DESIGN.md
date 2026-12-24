@@ -15,7 +15,7 @@ Both apps have a **Settings → Sensor definitions** page:
 | Manual check, while on and with no unsaved changes | **Update definitions** | **Update now** |
 | Shown | Source, status, catalogue version, last check and storage path | Source, status, catalogue version and last check |
 
-Core's reader is off until an app turns it on. Both apps turn on the official source when no choice has been saved, so state readings have names from the first start. A saved choice always wins, including off, and a damaged preference file isn't overwritten. Desktop's demo mode leaves definitions off.
+Core's reader is off until an app turns it on. Both apps turn on the official source when no choice has been saved, so supported state readings get names once their definitions have downloaded. A saved choice always wins, including off, and a damaged preference file isn't overwritten. Desktop's demo mode leaves definitions off.
 
 Changes to the switch or source are a draft until the user chooses **Save**. Changing a repository doesn't download anything while the feature is off. Both pages explain that turning it off removes the downloaded definitions.
 
