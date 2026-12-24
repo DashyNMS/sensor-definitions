@@ -1,50 +1,32 @@
-# Delivery plan draft
+# Roadmap
 
-Keep each implementation issue in its own branch/commit/PR. Repository creation and publishing are separate from this local draft. No app build is required for writing this standalone proposal.
+What the sensor definitions project has delivered, and the decisions still open. [DESIGN.md](DESIGN.md) describes how each part works today.
 
-## 1. Repository foundation
+## Delivered
 
-The empty `DashyNMS/sensor-definitions` remote now exists. Review this local scaffold before making the first commit. Confirm visibility and licensing before publication; public catalogue downloads are the proposed first version. Establish `main`, review policy and the contributor conventions. Finalise schema 1, the feed format, publishing trust policy and the exact supported repository URL forms.
+- **Catalogue:** the importer builds definitions from official LibreNMS YAML and PHP sources without running them. Every source is accounted for in a coverage report, and lost or changed mappings stop a build. See [import coverage](IMPORT-COVERAGE.md).
+- **Schemas:** schema 1 holds exact mappings. Schema 2 adds conditions for hardware, version and sysObjectID. Both are published from the same source.
+- **Publishing:** each stable LibreNMS release is built on Windows, macOS and Linux, published under an immutable tag and activated on the stable feeds automatically. Apps pick it up without an update of their own.
+- **Core reader:** matching, bounded downloads, a cache kept apart for each source, offline use, and clean-up when the feature is turned off.
+- **Desktop, from 2.0.0:** settings, state names and colours, and read-only access for its bundled MCP server.
+- **Mobile, from 2.0.0:** settings, state names and colours, and storage in the app's data folder. Intelligence lookups read the same definitions.
 
-Acceptance: examples validate, unknown versions reject clearly, and malformed/duplicate data cannot be published. Keep synthetic fixtures out of release assets.
+## Decided
 
-## 2. Small real catalogue
+| Question | Decision |
+| --- | --- |
+| On or off by default | On in both apps when no choice has been saved. Core's reader stays off until an app turns it on |
+| Where files go | The app's data folder, not beside the installed app |
+| Sign-out | The choice is kept. Desktop downloads the files again; Mobile keeps them unless the user chooses **Sign out and forget everything** |
+| Licensing | MIT for the original code and documentation; LibreNMS-derived data keeps its GPL-3.0-or-later terms. See [NOTICES.md](../NOTICES.md) |
+| Mappings that vary by device | Schema 2 conditions, never flattened into schema 1 |
 
-Start with several known state families, including at least one YAML mapping and one PHP discovery mapping. Build a pinned importer and coverage report, recording unsupported cases. Measure actual compressed size before expanding scope. Do not start by copying the entire MIB tree.
+The [design](DESIGN.md#installation-storage) gives the reasons for the storage and sign-out choices.
 
-Acceptance: each label and generic state has source provenance and a fixture. Two systems using the same numeric value resolve independently. MIB-only labels never invent severity. Licence notices accompany derived data.
+## Still open
 
-## 3. Core reader
-
-Add typed sensor identity fields, conservative matching and unresolved results. Use a caller-supplied catalogue and storage path. Tests cover OID component boundaries, duplicate ambiguity, missing identity, missing and fractional values, label-only states, version incompatibility and concurrent reloads. All supported .NET target frameworks and operating systems must pass.
-
-Acceptance: Desktop, Mobile and MCP can consume the same contract. Existing sensor display remains functional with the feature off or no catalogue available.
-
-## 4. Installation store and updater
-
-Implement the source adapters, source-separated cache, bounded downloads and atomic promotion. Finalise protected-install behaviour on Windows/macOS/Linux and validate the adjacent folder survives an ordinary upgrade. Desktop is the single writer for its bundled MCP reader.
-
-Acceptance: sign-out preserves preference, source and data; explicit disable cancels downloads, clears memory and deletes only definition data; late writes cannot recreate it. Partial deletion is reported. Offline operation uses the selected source's validated cache. Custom-source changes never mix mappings or silently use another publisher.
-
-## 5. Desktop settings and sensor display
-
-Add Use sensor definitions, Official / Custom repository, repository entry, Update definitions and status. Persist these separately from account settings. Honour Apply and Apply & Save. Propagate changes to sensor lists, widgets, device details and the bundled MCP process without restarting.
-
-Acceptance: on/off, source switching, failed downloads, failed cleanup, sign-out, re-sign-in and upgrades are exercised on all three desktop platforms. Mac data stays outside the signed app and Linux data stays outside the AppImage. Show the active source/version and the raw value when appropriate. Produce a dev build after each app commit as requested.
-
-## 6. Data publishing and independent updates
-
-Release immutable catalogue assets, then advance a schema-specific stable pointer. Prove an app can receive an added system definition without an app/Core/MCP binary update. Prove rollback to an explicitly selected known-good release and rejection of incompatible schema versions. Keep release assets limited to catalogue data and the agreed manifest/notices; diagnostic build records remain CI artifacts.
-
-Only after these checks should the app's stable channel advertise remote catalogue updates. Do not run a Desktop preview release merely to publish new definitions.
-
-## Decisions still open
-
-- Confirm default off versus opt-in during first setup (off is the draft default).
-- Final installation settings filenames and protected-install location remedy.
-- Manifest signing and key/trust handling for official and custom sources.
-- Generator/data licensing and upstream notices.
-- First supported state families and the measured catalogue size budget.
-- Compatibility selectors for mappings that vary by LibreNMS or device version.
-- Private repositories and additional Git hosts after the public GitHub adapter.
-- Mobile's persistent storage integration and independent MCP deployment ownership.
+- **Signing:** manifests have checksums but no signature, so choosing a source means trusting its publisher. Signing needs a key and trust process for official and custom sources.
+- **Other sources:** private repositories and Git hosts other than GitHub aren't supported.
+- **Standalone MCP server:** it uses definitions only when the program that starts it supplies their location, as Desktop does. Who downloads them for a server running on its own is undecided.
+- **Going back to an earlier catalogue:** activation refuses a lower version, and there's no agreed way to return the stable feeds to a known good release.
+- **Unsupported mappings:** some LibreNMS states depend on live SNMP values or code the importer can't analyse safely. [Import coverage](IMPORT-COVERAGE.md#explicit-boundaries-and-release-gates) lists the boundaries.
